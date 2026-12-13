@@ -1,0 +1,422 @@
+{
+  "MM1": {
+    "arrival_rate": 0.8,
+    "service": {
+      "name": "exponential",
+      "rate": 1.0
+    },
+    "servers": 1,
+    "capacity": null,
+    "metrics": {
+      "mean_response": {
+        "mean": 4.980210314884369,
+        "halfwidth": 0.14184998721108688,
+        "lower": 4.838360327673282,
+        "upper": 5.122060302095456,
+        "theory": 5.000000000000001,
+        "error": -0.01978968511563206,
+        "covered": true
+      },
+      "mean_wait": {
+        "mean": 3.980890676893773,
+        "halfwidth": 0.14010334850552864,
+        "lower": 3.8407873283882443,
+        "upper": 4.120994025399302,
+        "theory": 4.000000000000001,
+        "error": -0.019109323106227816,
+        "covered": true
+      },
+      "mean_queue": {
+        "mean": 3.1856478237396284,
+        "halfwidth": 0.11663511828837482,
+        "lower": 3.0690127054512537,
+        "upper": 3.302282942028003,
+        "theory": 3.200000000000001,
+        "error": -0.014352176260372662,
+        "covered": true
+      },
+      "mean_system": {
+        "mean": 3.985196762827173,
+        "halfwidth": 0.11910770184220197,
+        "lower": 3.8660890609849714,
+        "upper": 4.104304464669375,
+        "theory": 4.000000000000001,
+        "error": -0.014803237172827721,
+        "covered": true
+      },
+      "utilization": {
+        "mean": 0.7995489390875452,
+        "halfwidth": 0.002894986356588599,
+        "lower": 0.7966539527309566,
+        "upper": 0.8024439254441338,
+        "theory": 0.8,
+        "error": -0.00045106091245483704,
+        "covered": true
+      },
+      "loss_rate": {
+        "mean": 0.0,
+        "halfwidth": 0.0,
+        "lower": 0.0,
+        "upper": 0.0
+      }
+    }
+  },
+  "MM2": {
+    "arrival_rate": 0.9,
+    "service": {
+      "name": "exponential",
+      "rate": 1.0
+    },
+    "servers": 2,
+    "capacity": null,
+    "metrics": {
+      "mean_response": {
+        "mean": 1.2519028325346822,
+        "halfwidth": 0.005569150453578164,
+        "lower": 1.246333682081104,
+        "upper": 1.2574719829882604,
+        "theory": 1.2539184952978055,
+        "error": -0.0020156627631233714,
+        "covered": true
+      },
+      "mean_wait": {
+        "mean": 0.2533401575142816,
+        "halfwidth": 0.003716486851407121,
+        "lower": 0.2496236706628745,
+        "upper": 0.25705664436568876,
+        "theory": 0.25391849529780564,
+        "error": -0.0005783377835240078,
+        "covered": true
+      },
+      "mean_queue": {
+        "mean": 0.22802636072432123,
+        "halfwidth": 0.003519489410518707,
+        "lower": 0.2245068713138025,
+        "upper": 0.23154585013483994,
+        "theory": 0.2285266457680251,
+        "error": -0.0005002850437038631,
+        "covered": true
+      },
+      "mean_system": {
+        "mean": 1.1268495371596796,
+        "halfwidth": 0.005995954026131373,
+        "lower": 1.1208535831335482,
+        "upper": 1.132845491185811,
+        "theory": 1.128526645768025,
+        "error": -0.0016771086083453568,
+        "covered": true
+      },
+      "utilization": {
+        "mean": 0.4494115882176791,
+        "halfwidth": 0.0014632492987922505,
+        "lower": 0.44794833891888686,
+        "upper": 0.4508748375164714,
+        "theory": 0.45,
+        "error": -0.0005884117823208856,
+        "covered": true
+      },
+      "loss_rate": {
+        "mean": 0.0,
+        "halfwidth": 0.0,
+        "lower": 0.0,
+        "upper": 0.0
+      }
+    }
+  },
+  "light": {
+    "arrival_rate": 0.01,
+    "service": {
+      "name": "exponential",
+      "rate": 1.0
+    },
+    "servers": 1,
+    "capacity": null,
+    "metrics": {
+      "mean_response": {
+        "mean": 1.0163904100468693,
+        "halfwidth": 0.02324743891301845,
+        "lower": 0.9931429711338507,
+        "upper": 1.0396378489598876,
+        "theory": 1.0101010101010102,
+        "error": 0.006289399945859087,
+        "covered": true
+      },
+      "mean_wait": {
+        "mean": 0.009347296020025606,
+        "halfwidth": 0.0026311531794639058,
+        "lower": 0.0067161428405617,
+        "upper": 0.011978449199489512,
+        "theory": 0.010101010101010102,
+        "error": -0.000753714080984496,
+        "covered": true
+      },
+      "mean_queue": {
+        "mean": 9.53367280052943e-05,
+        "halfwidth": 2.694194709001246e-05,
+        "lower": 6.839478091528184e-05,
+        "upper": 0.00012227867509530675,
+        "theory": 0.00010101010101010102,
+        "error": -5.673373004806727e-06,
+        "covered": true
+      },
+      "mean_system": {
+        "mean": 0.010304844856452566,
+        "halfwidth": 0.00042788340420748486,
+        "lower": 0.00987696145224508,
+        "upper": 0.010732728260660051,
+        "theory": 0.010101010101010102,
+        "error": 0.00020383475544246375,
+        "covered": true
+      },
+      "utilization": {
+        "mean": 0.01020950812844727,
+        "halfwidth": 0.0004239152204321419,
+        "lower": 0.009785592908015128,
+        "upper": 0.010633423348879411,
+        "theory": 0.01,
+        "error": 0.00020950812844726906,
+        "covered": true
+      },
+      "loss_rate": {
+        "mean": 0.0,
+        "halfwidth": 0.0,
+        "lower": 0.0,
+        "upper": 0.0
+      }
+    }
+  },
+  "heavy": {
+    "arrival_rate": 0.95,
+    "service": {
+      "name": "exponential",
+      "rate": 1.0
+    },
+    "servers": 1,
+    "capacity": null,
+    "metrics": {
+      "mean_response": {
+        "mean": 18.813359263962187,
+        "halfwidth": 1.6040544414208926,
+        "lower": 17.209304822541295,
+        "upper": 20.41741370538308,
+        "theory": 19.999999999999982,
+        "error": -1.1866407360377949,
+        "covered": true
+      },
+      "mean_wait": {
+        "mean": 17.815099795390307,
+        "halfwidth": 1.602904453102137,
+        "lower": 16.21219534228817,
+        "upper": 19.418004248492444,
+        "theory": 18.999999999999982,
+        "error": -1.1849002046096757,
+        "covered": true
+      },
+      "mean_queue": {
+        "mean": 16.946343386867518,
+        "halfwidth": 1.553175818833892,
+        "lower": 15.393167568033626,
+        "upper": 18.49951920570141,
+        "theory": 18.049999999999983,
+        "error": -1.1036566131324648,
+        "covered": true
+      },
+      "mean_system": {
+        "mean": 17.895085240447568,
+        "halfwidth": 1.5554780609384102,
+        "lower": 16.33960717950916,
+        "upper": 19.450563301385976,
+        "theory": 18.999999999999982,
+        "error": -1.1049147595524147,
+        "covered": true
+      },
+      "utilization": {
+        "mean": 0.948741853580049,
+        "halfwidth": 0.003132895949976312,
+        "lower": 0.9456089576300727,
+        "upper": 0.9518747495300254,
+        "theory": 0.95,
+        "error": -0.001258146419950923,
+        "covered": true
+      },
+      "loss_rate": {
+        "mean": 0.0,
+        "halfwidth": 0.0,
+        "lower": 0.0,
+        "upper": 0.0
+      }
+    }
+  },
+  "split": {
+    "arrival_rate": 0.8,
+    "service": {
+      "name": "exponential",
+      "rate": 0.5
+    },
+    "servers": 2,
+    "capacity": null,
+    "metrics": {
+      "mean_response": {
+        "mean": 5.532272816510229,
+        "halfwidth": 0.13943167583454097,
+        "lower": 5.392841140675688,
+        "upper": 5.67170449234477,
+        "theory": 5.555555555555557,
+        "error": -0.02328273904532807,
+        "covered": true
+      },
+      "mean_wait": {
+        "mean": 3.533633540529036,
+        "halfwidth": 0.13600163079256317,
+        "lower": 3.397631909736473,
+        "upper": 3.6696351713215996,
+        "theory": 3.5555555555555567,
+        "error": -0.02192201502652047,
+        "covered": true
+      },
+      "mean_queue": {
+        "mean": 2.827808054201481,
+        "halfwidth": 0.1128528185960932,
+        "lower": 2.714955235605388,
+        "upper": 2.9406608727975745,
+        "theory": 2.8444444444444454,
+        "error": -0.01663639024296426,
+        "covered": true
+      },
+      "mean_system": {
+        "mean": 4.426909227180099,
+        "halfwidth": 0.11774300661370204,
+        "lower": 4.3091662205663965,
+        "upper": 4.544652233793801,
+        "theory": 4.4444444444444455,
+        "error": -0.017535217264346592,
+        "covered": true
+      },
+      "utilization": {
+        "mean": 0.7995505864893093,
+        "halfwidth": 0.0028922854770340916,
+        "lower": 0.7966583010122752,
+        "upper": 0.8024428719663435,
+        "theory": 0.8,
+        "error": -0.00044941351069072155,
+        "covered": true
+      },
+      "loss_rate": {
+        "mean": 0.0,
+        "halfwidth": 0.0,
+        "lower": 0.0,
+        "upper": 0.0
+      }
+    }
+  },
+  "limited": {
+    "arrival_rate": 0.8,
+    "service": {
+      "name": "exponential",
+      "rate": 1.0
+    },
+    "servers": 1,
+    "capacity": 5,
+    "metrics": {
+      "mean_response": {
+        "mean": 2.5590768861283744,
+        "halfwidth": 0.013575893534036484,
+        "lower": 2.545500992594338,
+        "upper": 2.572652779662411
+      },
+      "mean_wait": {
+        "mean": 1.5596344678515184,
+        "halfwidth": 0.01166106805702483,
+        "lower": 1.5479733997944936,
+        "upper": 1.5712955359085432
+      },
+      "mean_queue": {
+        "mean": 1.1379034351585045,
+        "halfwidth": 0.008646565059624599,
+        "lower": 1.1292568700988799,
+        "upper": 1.146550000218129
+      },
+      "mean_system": {
+        "mean": 1.8670847294301514,
+        "halfwidth": 0.010073846423135724,
+        "lower": 1.8570108830070156,
+        "upper": 1.8771585758532872
+      },
+      "utilization": {
+        "mean": 0.7291812942716469,
+        "halfwidth": 0.0016636095634191197,
+        "lower": 0.7275176847082278,
+        "upper": 0.7308449038350661
+      },
+      "loss_rate": {
+        "mean": 0.08813356148812838,
+        "halfwidth": 0.001620549133803876,
+        "lower": 0.08651301235432451,
+        "upper": 0.08975411062193225,
+        "theory": 0.08881949865556424,
+        "error": -0.0006859371674358544,
+        "covered": true
+      }
+    }
+  },
+  "MG1": {
+    "arrival_rate": 0.8,
+    "service": {
+      "name": "gamma",
+      "shape": 2.0,
+      "scale": 0.5
+    },
+    "servers": 1,
+    "capacity": null,
+    "metrics": {
+      "mean_response": {
+        "mean": 4.011724832899922,
+        "halfwidth": 0.07209538745491653,
+        "lower": 3.939629445445006,
+        "upper": 4.083820220354839,
+        "theory": 4.000000000000002,
+        "error": 0.011724832899920656,
+        "covered": true
+      },
+      "mean_wait": {
+        "mean": 3.011078741651618,
+        "halfwidth": 0.07103793031713165,
+        "lower": 2.940040811334486,
+        "upper": 3.0821166719687496,
+        "theory": 3.0000000000000013,
+        "error": 0.011078741651616486,
+        "covered": true
+      },
+      "mean_queue": {
+        "mean": 2.409402284975989,
+        "halfwidth": 0.05905940855071092,
+        "lower": 2.350342876425278,
+        "upper": 2.4684616935267
+      },
+      "mean_system": {
+        "mean": 3.2100442828373508,
+        "halfwidth": 0.06075326392230503,
+        "lower": 3.149291018915046,
+        "upper": 3.2707975467596557,
+        "theory": 3.2000000000000015,
+        "error": 0.010044282837349261,
+        "covered": true
+      },
+      "utilization": {
+        "mean": 0.8006419978613616,
+        "halfwidth": 0.002406834762961482,
+        "lower": 0.7982351630984001,
+        "upper": 0.803048832624323,
+        "theory": 0.8,
+        "error": 0.0006419978613615429,
+        "covered": true
+      },
+      "loss_rate": {
+        "mean": 0.0,
+        "halfwidth": 0.0,
+        "lower": 0.0,
+        "upper": 0.0
+      }
+    }
+  }
+}

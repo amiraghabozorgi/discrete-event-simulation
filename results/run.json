@@ -1,0 +1,42 @@
+{
+  "settings": {
+    "data": "data/DS07.csv",
+    "bootstrap_samples": 1999,
+    "seed": 20260221,
+    "model": {
+      "servers": 2,
+      "target_rho": 0.85,
+      "assignment": "round_robin",
+      "priority_probability": 0.3,
+      "sla_threshold": 8.0
+    },
+    "experiment": {
+      "horizon": 20000,
+      "warmup": 2000,
+      "replications": 30,
+      "batch_size": 5000,
+      "diagnostic_horizon": 500000,
+      "relative_halfwidth": 0.05
+    },
+    "sensitivity": {
+      "loads": [
+        0.5,
+        0.7,
+        0.85,
+        0.95
+      ],
+      "servers": [
+        1,
+        2,
+        4
+      ],
+      "replications": 12
+    },
+    "validation": {
+      "horizon": 50000,
+      "warmup": 5000,
+      "replications": 20
+    }
+  },
+  "data_sha256": "21e632e84d0718f154017a6bf422551a291ca118bc77faff9234f501e70e1b09"
+}

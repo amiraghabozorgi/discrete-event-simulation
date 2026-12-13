@@ -1,0 +1,591 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{longtable}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\usepackage{tikz}
+
+% --- Float / placement control (fixes drifting figures & messy appendix) ---
+\usepackage{float}     % provides [H]
+\usepackage{placeins}  % provides \FloatBarrier
+\usepackage{flafter}   % prevents floats appearing before they're defined
+
+\pgfplotsset{compat=1.18}
+\graphicspath{{../results/figures/}}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue,
+  citecolor=blue
+}
+
+% --- TikZ libraries for non-overlapping diagrams ---
+\usetikzlibrary{positioning,arrows.meta}
+
+% --- Code listings styling (cleaner margins/frames to avoid "messy" look) ---
+\usepackage{listings}
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  columns=fullflexible,
+  frame=single,
+  numbers=left,
+  numberstyle=\tiny,
+  numbersep=8pt,
+  xleftmargin=2.2em,
+  framexleftmargin=2.2em,
+  framesep=4pt,
+  keywordstyle=\color{blue},
+  commentstyle=\color{gray},
+  stringstyle=\color{teal},
+  showstringspaces=false,
+  aboveskip=10pt,
+  belowskip=10pt
+}
+
+\title{Discrete-Event Simulation of a Multi-Server Queue\\
+Policy Comparison, Validation, and Sensitivity Analysis}
+\author{Amir Mohammad Aghabozorgi \\ Computer Simulation}
+\date{February 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+\section{Introduction}
+Two servers can be busy for the same fraction of the day and still give their customers very different experiences. A request assigned to one server may wait behind a long job while the other server sits idle. A shared queue avoids that particular delay. Giving some customers priority changes which customers face the longest delays.
+
+This study asks how those choices affect a system with two identical servers, renewal arrivals and exponential service. The primary comparison is between a pooled first-come, first-served (FCFS) queue and separate queues with round-robin routing. Two further policies use queue lengths or priority labels. We measure the mean time from arrival to departure, the proportion of responses exceeding eight time units, and the 95th and 99th percentiles. The threshold is an experimental service target. The input file specifies no physical unit of time.
+
+\paragraph{Main finding.}
+At 85\% offered load, pooling reduces the estimated mean response from 8.67 to 6.07 time units relative to round robin. Priority service has nearly the same mean as FCFS but a higher 99th percentile. A manager choosing between them needs to specify which delays matter most.
+
+\section{Methodology}
+\subsection{Dataset analysis and distribution selection}
+The course dataset \texttt{DS07.csv} contains 250 positive gaps between successive arrivals. The index establishes their order. A sample lag-one correlation of $-0.0039$ gives little evidence of linear dependence at that lag. It cannot rule out other dependence or changes over time. We model the intervals as independent and identically distributed (i.i.d.) and generate fresh gaps for every path.
+
+\begin{table}[H]
+\centering
+\caption{Interarrival times. The variance uses the sample divisor $n-1$.}
+\begin{tabular}{rrrrrrrr}
+\toprule
+$n$ & Min & Median & Mean & Max & Variance & SD & CV \\
+\midrule
+\input{tables/descriptive}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The coefficient of variation is close to one. A positive skewness of 2.385 and excess kurtosis of 7.714 nevertheless make the upper tail worth inspecting. We fit four families by maximum likelihood with location fixed at zero. The exponential model has a constant hazard. Weibull and Gamma permit a changing hazard, while the lognormal provides a heavier right tail.
+
+\begin{table}[H]
+\centering
+\caption{Fit diagnostics. Smaller distances and information criteria indicate closer fits.}
+\label{tab:fit}
+\begin{tabular}{lrrrrrr}
+\toprule
+Family & KS $D$ & KS $p$ & $\chi^2$ & $\chi^2$ $p$ & AIC & BIC\\
+\midrule
+\input{tables/fit}\\
+\bottomrule
+\end{tabular}
+\end{table}
+\clearpage
+
+\paragraph{Calibration.}
+The Kolmogorov--Smirnov (KS) distance between the empirical CDF $F_n$ and the fitted CDF $F_{\hat\theta}$ is $D=\sup_x |F_n(x)-F_{\hat\theta}(x)|$. For Pearson's statistic, we divide the fitted CDF into 12 equal-probability cells, each with expected count $250/12$. Estimating parameters from the same data changes the reference distributions. For each family we draw 1,999 new samples of size 250 from its fitted law, refit each sample, and recompute both statistics, including the cell boundaries \cite{bootstrap}. For a statistic $G$ the estimated tail probability is
+\[
+  \hat p=\frac{1+\sum_{b=1}^{1999}\mathbf{1}\{G_b\ge G_{\mathrm{obs}}\}}{2000}.
+\]
+The resolution is 0.0005. Near $p=0.10$, the Monte Carlo standard error is about 0.007. These are individual model checks, with no adjustment for selecting a family.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{interarrival.pdf}
+\caption{The fitted Weibull curve follows the central mass of the observations. The empirical CDF rises in steps because each observation carries mass $1/250$.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.70\linewidth]{quantiles.pdf}
+\caption{Ordered gaps against Weibull quantiles at $(i-0.5)/250$. The largest gaps deviate from the line of equality.}
+\end{figure}
+
+We select the family with the smallest observed $D$. Weibull leads Gamma by only 0.00060. Gamma leads on AIC by 0.31, where $\mathrm{AIC}=2k-2\ell$ and $\mathrm{BIC}=k\log n-2\ell$ for $k$ free parameters and maximized log likelihood $\ell$. Both are plausible working models. Section~\ref{sec:sensitivity} repeats the policy study under Gamma.
+\clearpage
+
+\subsection{DES architecture and event logic}
+\paragraph{Workload.}
+The Weibull survival function is $\exp[-(x/\beta)^k]$ with shape $k=1.086704$ and scale $\beta=1.087178$. For $c$ servers and target load $\rho$, the rate parameters follow from
+\[
+   \lambda=\frac{1}{\beta\,\Gamma(1+1/k)},\qquad
+   \mu=\frac{\lambda}{c\rho}.
+\]
+With $c=2$ and $\rho=0.85$, the arrival rate is 0.949385 and each server completes work at rate 0.558462 when busy. The mean service requirement is 1.791 time units. Service times are independent of arrival times and priority. The service law and target load are modeling assumptions because DS07 contains only arrival gaps.
+
+\paragraph{Policies.}
+Each simulation starts empty. No service is interrupted, and the baseline has unlimited waiting space.
+\begin{description}
+\item[Policy A.] All jobs enter a common FCFS line. An idle server takes the oldest waiting job.
+\item[Policy B.] Successive jobs rotate across servers. Each stays in its assigned FCFS line. The implementation also supports random assignment.
+\item[Policy C.] Each arrival joins the server with the fewest jobs, counting a job in service. The lowest server index breaks ties. Jobs cannot switch lines.
+\item[Policy D.] A pooled queue assigns high priority with probability 0.30. At a completion the oldest high-priority job goes first, followed by ordinary jobs in arrival order when the high-priority line is empty.
+\end{description}
+
+\paragraph{Event calendar.}
+The engine compares the next arrival with the earliest completion in a min-heap. It processes completions first at a tie, in server-index order. A service start schedules a departure at current time plus the job's sampled work. The server immediately takes its next eligible job when service ends. A trace row records the resulting state after dispatch. The heap holds at most $c$ completions. Insertion and removal cost $O(\log c)$, a queue operation costs $O(1)$, and selecting a shortest line costs $O(c)$.
+
+\paragraph{Observation window.}
+For a job arriving at $a_i$, starting at $b_i$ and departing at $d_i$, waiting and response are $b_i-a_i$ and $d_i-a_i$. We follow every admitted arrival with $T_0\le a_i<T$ to completion, even past $T$. In D, later arrivals continue until the cohort finishes because a future high-priority job can overtake a waiting member. These later arrivals contribute no observations. In A--C future arrivals cannot overtake the cohort.
+
+For queue length $Q(t)$ and busy count $B(t)$, the time averages are
+\[
+  L_q=\frac{\int_{T_0}^{T} Q(t)\,dt}{T-T_0},\qquad
+  U=\frac{\int_{T_0}^{T} B(t)\,dt}{c(T-T_0)},\qquad L=L_q+cU .
+\]
+Each constant-state interval contributes only its overlap with $[T_0,T)$. This includes the final idle interval and excludes work after the horizon.
+\clearpage
+
+\subsection{Random numbers and variate generation}
+\subsubsection{Park--Miller generator}
+All simulation draws come from the multiplicative generator \cite{park}
+\[
+  X_{j+1}=16807X_j\bmod (2^{31}-1),\qquad U_{j+1}=X_{j+1}/(2^{31}-1).
+\]
+The nonzero master state is 20260221. For a block beginning after $b$ draws, modular exponentiation computes $X_b$ directly. Each study, replication and stream receives a block of at most $10^6$ draws. The allocation fits in the first half-period and leaves room for antithetic complements. An exhausted block raises an error. The seed ledger is \texttt{results/seeds.csv}.
+
+Within each replication, all policies start from the same arrival and service states. We assign work at arrival, including for blocked requests, to preserve the correspondence between request numbers. Routing and priority draws use a separate stream. Reusing the same uniforms within a pair reduces variation from changes in the offered workload. Disjoint blocks of a deterministic generator still need empirical checks.
+
+\begin{table}[H]
+\centering
+\caption{Generator diagnostics on 50,000 draws. The runs statistic is standardized.}
+\begin{tabular}{lrrr}
+\toprule
+Check & Statistic & Degrees of freedom & $p$\\
+\midrule
+\input{tables/generator}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{uniforms.pdf}
+\caption{Uniform histogram and adjacent draws. The lag-one correlation is 0.00103. Reinitialization reproduces the first ten draws exactly.}
+\end{figure}
+
+The gap test counts misses between hits in $[0.2,0.8)$ and pools gaps of at least eight. The $10\times10$ grid uses 25,000 disjoint pairs. The hand test classifies the first five decimal digits by the number of distinct digits, pooling one and two. None of these diagnostics rejects at 5\%. They can miss higher-dimensional structure in a linear congruential generator.
+\clearpage
+\subsubsection{Random variate generation}
+For a uniform draw $u$ in $(0,1)$, set $y=-\log(1-u)$. The exponential example returns $y/2$, and the Weibull example returns $1.2y^{1/1.5}$. The symmetric triangular example on $[0,2]$ returns $\sqrt{2u}$ below $u=0.5$ and $2-\sqrt{2(1-u)}$ otherwise. These parameter choices illustrate the transforms separately from the workload calibration.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{inverse.pdf}
+\caption{Inverse transforms. Each histogram uses 5,000 generated values.}
+\end{figure}
+
+For a pair of uniforms the first Box--Muller coordinate is
+$Z=\sqrt{-2\log u_1}\cos(2\pi u_2)$ \cite{box}. We also generate a lognormal value as $\exp(Z/2)$. For the Poisson example, we count the draws before the product of successive uniforms first falls to or below $e^{-3}$. Summing negative logarithms gives the same stopping rule without underflow.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{variates.pdf}
+\caption{Continuous densities and discrete probability masses for four other samplers. Each panel uses a separate block of draws.}
+\end{figure}
+\clearpage
+
+\subsubsection{Worked examples}
+Table~\ref{tab:samples} gives the first three values of each demonstration in draw order. The calculations use full precision. For example, $-\log(1-0.54824729)/2=0.39731$. The first Weibull value is $1.2[-\log(1-0.51527688)]^{2/3}=0.96771$. The first triangular draw uses the upper branch and gives $2-\sqrt{2(1-0.60602660)}=1.11234$.
+
+\begin{table}[H]
+\centering
+\caption{Uniform inputs and outputs, rounded to four decimal places.}
+\label{tab:samples}
+\begin{tabular}{llr}
+\toprule
+Law & Uniform draws in order & Output\\
+\midrule
+\input{tables/samples}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Normal and lognormal.}
+The first two uniforms give radius 1.131 and angle 3.496 radians. Their cosine projection is $-1.0603$. For the lognormal example, exponentiating half of the first normal coordinate from its own stream gives 1.0387.
+
+\paragraph{Poisson.}
+The threshold is 0.04979. In the first example the fourth product is 0.08024 and the fifth is 0.02621, so the count is four. The next two draws of the Poisson variable cross on their sixth and third factors, producing five and two.
+
+\paragraph{Gamma.}
+For shape $a=2$ and scale $s=1.5$, set $d=a-1/3$ and $v=(1+Z/\sqrt{9d})^3$. Reject if $v\leq0$. Otherwise accept $sdv$ when
+\[
+  \log u_3 < Z^2/2 + d(1-v+\log v).
+\]
+The first proposal gives $Z=0.62978$, $v=1.57145$ and $-0.15620<-0.00077$, hence $sdv=3.92863$. The next two proposals also pass on their first attempt. For $0<a<1$, multiplying an independent Gamma$(a+1,s)$ draw by $U^{1/a}$ supplies the required shape \cite{gamma}.
+\clearpage
+
+\section{Validation}
+\subsection{Comparison with queueing theory}
+We test the engine on settings with known steady-state behavior. Each case uses 20 replications of 50,000 time units, with the first 5,000 excluded. For M/M/1, Poisson arrivals at rate $\lambda$ and exponential service at rate $\mu>\lambda$ give
+\[
+  W=\frac{1}{\mu-\lambda},\qquad W_q=W-\frac{1}{\mu},\qquad L=\lambda W.
+\]
+We set $(\lambda,\mu)=(0.8,1)$. For M/M/2 we set $(\lambda,\mu)=(0.9,1)$, so $\rho=0.45$. For $a=\lambda/\mu$, the Erlang C probability of delay and the pooled mean wait are \cite{erlang}
+\[
+ C=\frac{a^c/[c!(1-\rho)]}{\sum_{j=0}^{c-1}a^j/j!+a^c/[c!(1-\rho)]},\qquad
+ W_q=\frac{C}{c\mu-\lambda}.
+\]
+For M/G/1, arrivals have rate 0.8 and service is Gamma with shape 2 and scale 0.5. The second raw service moment is 1.5, so the Pollaczek--Khinchine formula gives $W_q=\lambda E[S^2]/(2(1-\rho))=3$ \cite{pk}.
+
+\begin{table}[H]
+\centering
+\caption{Model checks. Error is simulation minus theory. Intervals use replication means.}
+\label{tab:bench}
+\begin{tabular}{llrrrr}
+\toprule
+System & Metric & Theory & Simulation & 95\% interval & Error\\
+\midrule
+\input{tables/benchmarks}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,bar width=14pt,width=0.9\linewidth,height=5.5cm,
+  ymin=0,ymax=6,ylabel={Time units},
+  symbolic x coords={$W_q$,$W$},xtick=data,enlarge x limits=0.55,
+  legend style={at={(0.5,1.05)},anchor=south,legend columns=2}
+]
+\addplot coordinates {($W_q$,4.0000) ($W$,5.0000)};
+\addplot coordinates {($W_q$,3.9809) ($W$,4.9802)};
+\legend{Theory,Simulation}
+\end{axis}
+\end{tikzpicture}
+\caption{M/M/1 waiting time and response time at 80\% offered load.}
+\end{figure}
+\clearpage
+
+\subsection{Extreme conditions and capacity constraints}
+For light and heavy loads, we hold $\mu=1$ and change the Poisson arrival rate. Two more checks keep $\lambda=0.8$ and change the number of servers or the admission limit. Each run uses pooled FCFS. Capacity includes jobs in service.
+
+\begin{table}[H]
+\centering
+\caption{Stress tests. Half-widths refer to 95\% replication intervals for waiting time.}
+\label{tab:stress}
+\begin{tabular}{lrrrr}
+\toprule
+Case & $\rho$ & $W_q$ & $W$ & Loss (\%)\\
+\midrule
+\input{tables/stress}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Load.}
+Waiting almost disappears at 1\% load. At 95\%, the theoretical M/M/1 mean wait is 19, within the interval in Table~\ref{tab:stress}. Large excursions near saturation make estimates less precise at the same run length. An individual replication can therefore give a poor estimate even if the simulator's event logic is correct.
+
+\paragraph{Splitting capacity.}
+With two half-speed servers, two customers can start service simultaneously. Mean waiting falls by about 0.45, but the expected service duration doubles from one to two time units. Mean response consequently rises by about 0.55. A comparison that reports only the queueing delay would reverse the decision.
+
+\paragraph{Blocking.}
+For M/M/1 with total capacity $K$ the stationary probability of a full system is
+\[
+   \pi_K=\frac{(1-\rho)\rho^K}{1-\rho^{K+1}}.
+\]
+Poisson arrivals see that time average. At $K=5$ and $\rho=0.8$, the theoretical blocking probability is 0.08882. The observed loss fraction is $0.0881\pm0.0016$. Admitted requests spend less time in the system because some demand is turned away. The response statistic alone omits this cost.
+
+\subsection{What the checks establish}
+Every theoretical value in Table~\ref{tab:bench} falls inside its marginal interval. The tests share random streams across scenarios, so these checks are correlated. They provide evidence for the implementation under known inputs. They cannot establish that the fitted arrival law or the assumed service distribution describes a particular production system. Deterministic tests independently exercise boundary times, blocking, tie resolution, routing and service order.
+\clearpage
+
+\section{Results of the experiments}
+\subsection{Policy comparisons with confidence intervals}
+For the main experiment, $T=20{,}000$ and $T_0=2{,}000$. Each policy uses 30 replication blocks. For replication statistics $Y_1,\ldots,Y_R$ we report $\bar Y\pm t_{0.975,R-1}s_Y/\sqrt{R}$. Each replication receives the same weight. In particular, a reported percentile averages the within-run percentiles. The service-level violation fraction counts responses strictly above eight time units.
+
+\begin{table}[H]
+\centering
+\caption{Means and 95\% half-widths. Utilization is a percentage of server time.}
+\label{tab:policies}
+\begin{tabular}{lrrrr}
+\toprule
+Policy & Response $W$ & Wait $W_q$ & Queue $L_q$ & $U$ (\%)\\
+\midrule
+\input{tables/policies}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{policy_response.pdf}
+\caption{Mean and upper-tail response times. Each panel has its own vertical scale.}
+\label{fig:policies}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Response percentiles and violation rates. The last two rows split policy D by class.}
+\label{tab:tails}
+\begin{tabular}{lrrr}
+\toprule
+Policy & 95th percentile & 99th percentile & Over eight (\%)\\
+\midrule
+\input{tables/tails}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Who benefits from priority?}
+Under D the mean response is 2.708 for high-priority customers and 7.523 for ordinary customers. The overall violation rate falls relative to A, yet roughly one in three ordinary requests exceeds the target. An aggregate improvement can therefore be costly for the larger group.
+\clearpage
+
+\subsection{Paired tests and practical significance}
+For replication $r$, let $D_r=W_{A,r}-W_{j,r}$ for $j\in\{B,C,D\}$. We test $H_0:E[D_r]=0$ against a two-sided alternative using $t=\bar D/(s_D/\sqrt{30})$ with 29 degrees of freedom. A negative value favors A. Pairing matters because all policies within a replication encounter the same sequence of jobs. A confidence interval for the difference can be much narrower than the intervals for the individual means.
+
+\begin{table}[H]
+\centering
+\caption{Paired estimates for mean response time. The primary contrast is A minus B.}
+\label{tab:paired}
+\begin{tabular}{lrrrr}
+\toprule
+Contrast & Difference & $t$ & $p$ & 95\% interval\\
+\midrule
+\input{tables/paired}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Pooling reduces mean response by $2.599$ time units relative to round robin, about 30.0\% of B's mean. Joining the shortest line recovers most of that gap, but an arrival committed to one line cannot use a different server that later becomes available. The improvement of A over C averages 0.345 units.
+
+The mean difference between A and D is small and the interval contains zero. A test of equality does not establish equivalence. With exchangeable exponential service requirements, a pooled, non-idling server group has total completion rate $\min(n,c)\mu$ given $n$ jobs. The order in which waiting customers enter service can change the distribution of individual delays even when the average number in the system is similar.
+
+\paragraph{Tail risk.}
+Using the same pairs, D lowers the violation fraction by 2.30 percentage points (95\% interval 1.94 to 2.65). Its mean 99th percentile exceeds A's by 6.74 time units (5.92 to 7.55). These intervals and the secondary comparisons are exploratory. Each is a marginal interval, with no simultaneous coverage guarantee.
+
+\subsection{Precision and initialization}
+The run-length criterion is a 95\% half-width below 5\% of the mean response for each policy. The relative half-widths range from 2.93\% to 3.13\%, so the chosen length meets that goal for this experiment. Tail percentiles and high-load scenarios have larger relative uncertainty. For a future design with estimated half-width $h$ and desired width $h_*$, a first replication budget is $\lceil R(h/h_*)^2\rceil$ at fixed horizon. A fresh study should check the resulting precision.
+
+For A, including the initial empty period gives 6.0735, compared with 6.0711 after deletion. The paired change is $-0.0024\pm0.0533$. This comparison provides little evidence of a practically important shift at this horizon. It does not show that shorter runs, or all loads, are insensitive to the initial state.
+\clearpage
+\subsection{Output analysis and batch means}
+The warm-up diagnostic integrates queue length over 200 equal time bins, then averages corresponding bins over the 30 A replications. Figure~\ref{fig:warm} smooths those averages using a centered five-bin window. For a second diagnostic we minimize the sample variance of retained bin means divided by the retained count over cuts through the first half of the series. This marginal standard error rule (MSER) suggests a cut of 100 time units \cite{mser}. We retain the planned 2,000-unit cutoff for all policies so the observation windows remain aligned.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.84\linewidth]{warmup.pdf}
+\caption{Welch-style smoothing of the mean queue trajectory. Each bin spans 100 time units. The dashed line marks the start of measurement.}
+\label{fig:warm}
+\end{figure}
+
+A separate policy A run uses block 50 and a horizon of 500,000, with the same warm-up. It yields 472,829 measured responses. Adjacent responses share much of their waiting history. A lag-one autocorrelation of 0.901 explains why treating every job as an independent observation would understate uncertainty.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.84\linewidth]{autocorrelation.pdf}
+\caption{Autocorrelation of responses in arrival order. At lag 100 the estimate is still 0.198.}
+\end{figure}
+
+We use 94 non-overlapping batches of 5,000 consecutive arrivals and omit the final 2,829 observations for equal batch sizes. The lag-one correlation between batch means is $-0.058$. Treating these means as approximately independent gives $6.058\pm0.173$, close to the replication estimate $6.071\pm0.190$. A small batch correlation alone cannot establish independence.
+\clearpage
+
+\subsection{Sensitivity analysis}
+\label{sec:sensitivity}
+We vary $c$ and $\rho$ while holding the arrival model fixed. Each cell uses 12 replications from the sensitivity stream group, with the same horizon and warm-up as the main study. For each load, $\mu=\lambda/(c\rho)$ keeps aggregate capacity fixed when the server count changes. Adding servers in this experiment therefore makes each individual server slower.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{sensitivity.pdf}
+\caption{Mean response with 95\% intervals. The two routing rules coincide with one server. Lines connect the four simulated loads.}
+\label{fig:sweep}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Response time by capacity split. Each $\mu$ is a per-server service rate.}
+\begin{tabular}{rrrrr}
+\toprule
+$c$ & $\rho$ & $\mu$ & A, pooled & B, round robin\\
+\midrule
+\input{tables/sweep}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+At $\rho=0.95$ with four servers, the mean is about 17.7 under pooling and 45.1 with separate lines. The larger half-widths at high utilization reflect prolonged congestion. The results answer a capacity allocation question. They cannot predict how much faster a system would become if extra servers were added at unchanged individual speed.
+
+\paragraph{Alternative arrival law.}
+A second comparison uses Gamma gaps with shape 1.15512 and scale 0.91150. We recalibrate $\mu$ to keep $\rho=0.85$. With two servers, the Gamma means for A through D are 6.056, 8.648, 6.388 and 6.053. Corresponding Weibull means in the same 12-block design are 5.812, 8.471, 6.158 and 5.816. Under both laws, A and D are close and B has the longest mean response. These blocks are separate from the 30 main replications.
+\clearpage
+
+\subsection{Variance reduction}
+The M/M/1 benchmark gives a known target $W=5$. For each of 20 replications the plain estimate averages two separately seeded runs. The antithetic estimate averages a path and one generated with $1-U$ for each uniform $U$. Both estimators therefore use two paths per observation. Comparing an antithetic pair to a single ordinary path would credit some of the benefit of doubling the computational budget to the sampling technique.
+
+For a control variate we use the average service requirement $X$, obtained by subtracting mean wait from mean response in each of the two ordinary paths and averaging the results. Because $E[X]=1$, the adjusted estimate is
+\[
+  Y_{\mathrm{cv}}=Y-\hat b(X-1),\qquad
+  \hat b=\widehat{\mathrm{Cov}}(Y,X)/\widehat{\mathrm{Var}}(X).
+\]
+A separate pilot of 20 single paths gives $\hat b=22.904$. The pilot is an additional setup cost and the table compares estimator variance only.
+
+\begin{table}[H]
+\centering
+\caption{M/M/1 estimates across 20 pairs. The ratio divides plain variance by the row variance.}
+\begin{tabular}{lrrr}
+\toprule
+Estimator & Mean and 95\% half-width & Variance & Ratio\\
+\midrule
+\input{tables/variance}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For an isolated service-time integral we also estimate $E[-\log(1-U)]=1$ using 500 draws per replication. Replacing $U_j$ by $(j+U_j)/500$ for $j=0,\ldots,499$ gives one uniform point in each equal-width stratum. The empirical variances over 20 estimates are 0.002630 and $2.90\times10^{-6}$, respectively. Their ratio of about 907 applies only to that integral. Feeding ordered strata into a queue would change the serial structure of service times.
+
+\section{Discussion and conclusion}
+\subsection{Which policy fits the objective?}
+A shared FCFS queue is the best default here when requests have equal standing. It gives a mean response close to priority service, the lowest measured 99th percentile, and fewer violations than either separate-line policy. When a shared queue is impractical, shortest-line assignment substantially improves on round robin.
+
+A priority rule makes sense when the high-priority label represents a real service need. Under D, only 2.70\% of high-priority jobs exceed the target. For ordinary jobs the corresponding proportion is 33.53\%. A decision to prioritize should include a separate limit for ordinary customers and explicit monitoring of their upper tail.
+\clearpage
+
+\subsection{Limitations and further experiments}
+The statistical intervals describe Monte Carlo uncertainty conditional on fitted parameters and selected service assumptions. DS07 contains only 250 gaps. Its largest observations influence tail behavior, and neither the KS results nor the small sample autocorrelation establishes a stationary renewal process. Resampling the input data, refitting each candidate and repeating the comparison would quantify part of that uncertainty.
+
+The model assumes identical servers and constant demand. Measurements of service requirements, time-of-day arrival rates and class membership would support a stronger operational interpretation. Testing a fixed per-server speed would isolate the effect of adding capacity. Longer independent runs near saturation would help distinguish changes in extreme delays from sampling noise.
+
+\paragraph{Reproduction.}
+Run \texttt{python -m src.main} from the project root using the supplied configuration. The experiment records seeds, input checksum, per-replication metrics and paired contrasts. The main tables can be checked with \texttt{python scripts/tables.py --check}. The appendix lists individual replications and excerpts read directly from the source files.
+
+\paragraph{Acknowledgements.}
+This study originated in the Computer Simulation course at Sharif University of Technology, taught by Dr.\ Hossein Peyvandi. The course team supplied the interarrival observations and the policy comparison problem. The model assumptions and service target are specific to this experiment.
+
+\begin{thebibliography}{9}
+\bibitem{bootstrap}
+SciPy developers. \href{https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.goodness_of_fit.html}{\emph{Goodness of fit for a distribution family}}. Notes on Monte Carlo tests with fitted parameters.
+\bibitem{park}
+S.~K. Park and K.~W. Miller (1988).
+\href{https://doi.org/10.1145/63039.63042}{Random number generators: Good ones are hard to find}.
+\emph{Communications of the ACM}, 31(10), 1192--1201.
+\bibitem{box}
+G.~E.~P. Box and M.~E. Muller (1958).
+\href{https://doi.org/10.1214/aoms/1177706645}{A note on the generation of random normal deviates}.
+\emph{Annals of Mathematical Statistics}, 29(2), 610--611.
+\bibitem{gamma}
+G. Marsaglia and W.~W. Tsang (2000).
+\href{https://doi.org/10.1145/358407.358414}{A simple method for generating gamma variables}.
+\emph{ACM Transactions on Mathematical Software}, 26(3), 363--372.
+\bibitem{erlang}
+MIT. \href{https://web.mit.edu/1.041/www/lectures/L8-queuing-models-2026sp.pdf}{\emph{Queueing models}}. Course 1.041, Lecture 8. Multiserver queues and Erlang C.
+\bibitem{pk}
+MIT. \href{https://web.mit.edu/modiano/6.263PRIVATE/6.263old2/lec8.pdf}{\emph{M/G/1 queues}}. Course 6.263, Lecture 8. Pollaczek--Khinchine analysis.
+\bibitem{mser}
+K. Hoad and S. Robinson (2011).
+\href{https://informs-sim.org/wsc11papers/044.pdf}{Implementing MSER-5 in commercial simulation software and its wider implications}. \emph{Proceedings of the 2011 Winter Simulation Conference}. Background on initialization bias and truncation.
+\end{thebibliography}
+
+\clearpage
+\appendix
+\section{Appendix}
+\subsection{Event graph and state diagram}
+\paragraph{Event graph.}
+Arrival and departure are the timed events. Enqueueing and dispatch are instantaneous. The upper return path represents a completion that makes a server available for a queued request. Each arrival schedules its successor while the incoming stream is active.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  >=Latex,
+  evt/.style={draw,rounded corners,align=center,minimum width=34mm,minimum height=10mm},
+  every node/.style={font=\small}
+]
+\node[evt] (arr) at (0,0) {ARRIVAL};
+\node[evt] (start) at (5.6,0) {START SERVICE};
+\node[evt] (dep) at (11.2,0) {DEPARTURE};
+\node[evt] (queue) at (5.6,-2.1) {ENQUEUE};
+\draw[->] (arr) -- node[midway,above,font=\scriptsize]{idle} (start);
+\draw[->] (arr.south) |- node[pos=0.25,right,font=\scriptsize]{busy} (queue.west);
+\draw[->] (start) -- node[midway,below,font=\scriptsize]{schedule} (dep);
+\draw[->] (dep.north) to[out=90,in=90,looseness=1.1]
+node[midway,above,font=\scriptsize]{next eligible job} (start.north);
+\draw[->] (arr.north west) to[out=125,in=55,looseness=1.3]
+node[midway,above,font=\scriptsize]{next arrival} (arr.north east);
+\draw[->,dashed] (queue.north) -- node[midway,right,font=\scriptsize]{supply waiting job} (start.south);
+\end{tikzpicture}%
+}
+\caption{Unlimited-capacity event graph. Eligibility depends on the routing policy.}
+\end{figure}
+
+\paragraph{State diagram.}
+For pooled M/M/2 only, the count $n$ in the system has birth rate $\lambda$ and death rate $\min(n,2)\mu$. Under Weibull arrivals, time since the last arrival also matters. Separate routing requires server-level state.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[>=Latex,every node/.style={font=\small}]
+\node (n0) at (0,0) {$0$};
+\node (n1) at (2.5,0) {$1$};
+\node (n2) at (5,0) {$2$};
+\node (n3) at (7.5,0) {$3$};
+\node (n4) at (10,0) {$\cdots$};
+\foreach \a/\b/\rate in {0/1/{\mu},1/2/{2\mu},2/3/{2\mu},3/4/{2\mu}}{
+\draw[->] (n\a) to[bend left=22] node[above]{$\lambda$} (n\b);
+\draw[->] (n\b) to[bend left=22] node[below]{$\rate$} (n\a);
+}
+\end{tikzpicture}
+\caption{Birth and death transitions for the two-server Markov benchmark.}
+\end{figure}
+
+\subsection{Queue trajectory example}
+\begin{figure}[H]
+\centering
+\includegraphics[width=.86\linewidth]{queue.pdf}
+\caption{Startup of A, replication 1. A waiting job leaves the line at service start.}
+\end{figure}
+At time 3.842 request 3 waits behind two busy servers. At 5.786 request 2 departs and request 3 immediately starts on server 1. The trace records one remaining waiting job.
+\clearpage
+
+\subsection{Complete statistical tables}
+Each row summarizes one replication. The violation column is a fraction. The last column counts measured completions. The arrival cohort is shared across policies.
+\begin{longtable}{lrrrrrrrrr}
+\caption{Replication results for the four policies.}\label{tab:full}\\
+\toprule
+Rule & Run & $W_q$ & $W$ & $U$ & $P_{95}$ & $P_{99}$ & Viol. & $L_q$ & $N$\\
+\midrule
+\endfirsthead
+\toprule
+Rule & Run & $W_q$ & $W$ & $U$ & $P_{95}$ & $P_{99}$ & Viol. & $L_q$ & $N$\\
+\midrule
+\endhead
+\midrule
+\multicolumn{10}{r}{Continued on next page}\\
+\endfoot
+\bottomrule
+\endlastfoot
+\input{tables/full}\\
+\end{longtable}
+
+\clearpage
+\subsection{Key code excerpts}
+The generator checks the draw budget before each state transition.
+\lstinputlisting[language=Python,firstline=33,lastline=38,gobble=4,caption={Park--Miller state and draw budget.}]{../src/rng.py}
+
+The clock integrates the preceding state only over its overlap with the measurement window.
+\lstinputlisting[language=Python,firstline=112,lastline=117,gobble=4,caption={Time integration before each event.}]{../src/simulator.py}
+
+For a departure, the cohort condition uses the original arrival time. The server can then take a job from its assigned line or the eligible pooled queue.
+\lstinputlisting[language=Python,firstline=122,lastline=142,gobble=8,caption={Departure handling and immediate dispatch.}]{../src/simulator.py}
+
+\end{document}

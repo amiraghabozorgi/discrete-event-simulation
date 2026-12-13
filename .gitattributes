@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.pdf binary
+*.png binary
+*.gif binary
+data/DS07.csv -text whitespace=cr-at-eol
+report/report.tex text eol=crlf
